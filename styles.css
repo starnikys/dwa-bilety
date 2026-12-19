@@ -137,6 +137,10 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .stamp { position: absolute; top: 28px; font-family: var(--font-head); font-weight: 800; font-size: 1.9rem; letter-spacing: .06em; border: 4px solid; border-radius: 10px; padding: 2px 12px; opacity: 0; pointer-events: none; background: rgba(8, 10, 20, .35); }
 .stamp.like { left: 20px; color: var(--like); transform: rotate(-12deg); }
 .stamp.nope { right: 20px; color: var(--nope); transform: rotate(12deg); }
+.badge-surprise { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--amber); color: var(--amber-ink); font-weight: 700; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; border-radius: 8px; padding: 5px 10px; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+.chip.surprise { border-style: dashed; border-color: var(--amber); }
+.chip.surprise[aria-pressed="true"] { border-style: solid; }
+.surprise-box { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding-top: 6px; }
 .noposter { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 4rem; background: var(--ink-3); }
 .actions { display: flex; justify-content: center; align-items: center; gap: 22px; padding: 10px 0 14px; }
 .round { width: 68px; height: 68px; border-radius: 50%; border: 2px solid; background: var(--ink-2); display: flex; align-items: center; justify-content: center; }

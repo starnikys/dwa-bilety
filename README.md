@@ -32,7 +32,7 @@ Darmowy plan Firebase (Spark) nie wymaga karty płatniczej i nie da się na nim 
 
 ## Jak tego używać
 
-1. Każde z was otwiera adres na swoim telefonie i przechodzi krótki kreator: imię, region, platformy, trzy gatunki, trzy ulubione filmy.
+1. Każde z was otwiera adres na swoim telefonie i przechodzi krótki kreator: imię, region, platformy, co najmniej trzy gatunki i co najmniej trzy ulubione filmy (możesz wybrać więcej, filmów do 20).
 2. Jedno tworzy pokój i wysyła drugiemu kod albo link (przycisk **Wyślij zaproszenie**). Drugie wpisuje kod albo otwiera link.
 3. Swipujecie. Dopasowania pojawiają się jako bilet i na zakładce **Dopasowania**.
 4. Platformy, region, gatunki i filmy zmienicie w **Ustawieniach**. Zmiana od razu odświeża propozycje u was obojga.
@@ -42,7 +42,8 @@ Dodanie do ekranu głównego: na iPhonie w Safari kliknij **Udostępnij, potem D
 ## Zasady działania
 
 - Obie osoby widzą te same filmy w tej samej kolejności, dlatego dopasowania pojawiają się na bieżąco.
-- Gdy macie wspólne platformy, propozycje pochodzą tylko z nich (np. u jednej osoby Netflix i Prime, u drugiej tylko Netflix, więc dostajecie Netflix). Gdy nie macie żadnej wspólnej, aplikacja łączy obie listy i pokazuje o tym informację.
+- Platformy obojga są **dodawane do siebie**. Jeśli jedno z was ma tylko Netflixa, a drugie Netflixa i Prime Video, szukamy filmów w obu serwisach. Nagłówek ekranu swipe pokazuje, w jakich platformach szukamy.
+- Opcja **Zaskocz mnie** (przy wyborze gatunków, w kreatorze i w Ustawieniach): co czwarta propozycja jest filmem spoza gatunków wybranych przez was oboje i ma plakietkę „Zaskoczenie”. Wystarczy, że włączy ją jedno z was.
 - Region ustawia osoba, która utworzyła pokój.
 - Proponowane są tylko filmy dostępne w abonamencie (bez wypożyczania i kupowania).
 - Propozycje wynikają z wybranych gatunków oraz z podobnych filmów do waszych ulubionych (rekomendacje TMDB).

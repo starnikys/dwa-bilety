@@ -68,7 +68,7 @@
   // =====================================================================
   function renderWizard() {
     view.screen = "wizard";
-    var draft = App.store.get("draft", null) || { name: "", region: App.guessRegion(), platforms: [], genres: [], favs: [] };
+    var draft = App.store.get("draft", null) || { name: "", region: App.guessRegion(), platforms: [], genres: [], favs: [], surprise: false };
     draft.platforms = arr(draft.platforms); draft.genres = arr(draft.genres); draft.favs = arr(draft.favs);
     var step = 0;
     var TITLES = ["Zacznijmy", "Twoje platformy", "Ulubione gatunki", "Ulubione filmy"];
@@ -76,8 +76,8 @@
     function problem() {
       if (step === 0 && !draft.name) return "Wpisz swoje imię.";
       if (step === 1 && !draft.platforms.length) return "Zaznacz co najmniej jedną platformę.";
-      if (step === 2 && draft.genres.length !== 3) return "Wybierz dokładnie trzy gatunki.";
-      if (step === 3 && draft.favs.length !== 3) return "Wybierz dokładnie trzy filmy.";
+      if (step === 2 && draft.genres.length < 3) return "Wybierz co najmniej trzy gatunki.";
+      if (step === 3 && draft.favs.length < 3) return "Wybierz co najmniej trzy filmy.";
       return null;
     }
 
@@ -98,7 +98,7 @@
         if (step < 3) { step++; show(); return; }
         var old = App.store.get("profile", null);
         saveProfileLocal({ uid: (old && old.uid) || App.uid(), name: draft.name, region: draft.region,
-          platforms: draft.platforms.slice(), genres: draft.genres.slice(), favs: clone(draft.favs) });
+          platforms: draft.platforms.slice(), genres: draft.genres.slice(), surprise: !!draft.surprise, favs: clone(draft.favs) });
         App.store.del("draft");
         enterAfterProfile();
       } }, step < 3 ? "Dalej" : "Gotowe");
@@ -306,12 +306,9 @@
     // linia informacyjna
     var note = "";
     if (d) {
-      note = "Szukamy w: " + (platformNames(d.platformKeys).join(", ") || "brak") + " · " + App.regionName(d.region);
+      note = (d.partner ? "Platformy was obojga: " : "Szukamy w: ") + (platformNames(d.platformKeys).join(", ") || "brak") + " · " + App.regionName(d.region);
     }
     sw.note.textContent = note;
-    if (d && d.noCommon) {
-      sw.note.textContent = "Nie macie wspólnej platformy, więc łączę obie listy. " + note;
-    }
 
     if (sig !== sw.sig) {
       sw.sig = sig; sw.topEl = null; sw.topCard = null;
@@ -341,10 +338,11 @@
       poster,
       h("div", { class: "shade" },
         h("div", { class: "title" }, c.t),
-        h("div", { class: "meta" }, c.y ? h("span", {}, c.y) : null, c.r ? h("span", {}, "★ " + Number(c.r).toFixed(1)) : null,
+        h("div", { class: "meta" }, c.y ? h("span", {}, c.y) : null, App.rating(c) ? h("span", { class: "stars" }, "★ " + App.rating(c).toFixed(1)) : null,
           arr(c.g).slice(0, 2).map(function (g) { return h("span", {}, App.genreName(g)); })),
         c.o ? h("p", { class: "plot" }, c.o) : null,
         h("div", { class: "tags" }, tags)),
+      c.s ? h("div", { class: "badge-surprise" }, "Zaskoczenie") : null,
       under ? null : h("div", { class: "stamp like" }, "CHCĘ"),
       under ? null : h("div", { class: "stamp nope" }, "NIE"));
   }
@@ -501,7 +499,7 @@
       h("div", { class: "head" },
         c.p ? h("img", { src: App.img(c.p, "w342"), alt: "" }) : null,
         h("div", { class: "grow" }, h("h2", {}, c.t),
-          h("p", { class: "muted", style: "margin-top:6px" }, [c.y, c.r ? "★ " + Number(c.r).toFixed(1) : null].filter(Boolean).join(" · ")),
+          h("p", { class: "muted", style: "margin-top:6px" }, [c.y, App.rating(c) ? "★ " + App.rating(c).toFixed(1) : null, c.s ? "Zaskoczenie" : null].filter(Boolean).join(" · ")),
           h("p", { class: "small muted", style: "margin-top:6px" }, arr(c.g).map(App.genreName).filter(Boolean).join(", ")))),
       names.length ? h("div", { class: "tags" }, platformNames(c.v).map(function (n) {
         var p = App.PLATFORMS.filter(function (x) { return x.name === n; })[0];
@@ -530,6 +528,7 @@
     App.clear(container);
     var draft = clone(App.profile);
     draft.platforms = arr(draft.platforms); draft.genres = arr(draft.genres).map(Number); draft.favs = arr(draft.favs);
+    draft.surprise = !!draft.surprise;
     var err = h("p", { class: "error", role: "alert" });
     var platforms = App.parts.platforms(draft);
     var nr = App.parts.nameRegion(draft, function () { platforms.reload(); });

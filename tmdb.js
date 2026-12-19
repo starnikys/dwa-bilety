@@ -153,7 +153,22 @@
     var found = {};      // id -> { m, pv:{klucz:true}, rec:n }
     var page = ctx.page, tried = 0, lastRoundHadResults = true;
 
-    function entry(m) { return found[m.id] || (found[m.id] = { m: m, pv: {}, rec: 0 }); }
+    var selected = (ctx.selectedGenres || []).map(Number);
+    var complement = App.GENRES.map(function (g) { return g[0]; }).filter(function (g) { return selected.indexOf(g) === -1; });
+    var doSurprise = !!ctx.surprise && complement.length > 0 && selected.length > 0;
+
+    function entry(m) { return found[m.id] || (found[m.id] = { m: m, pv: {}, rec: 0, norm: false, sup: false }); }
+    function hasSelectedGenre(m) {
+      return (m.genre_ids || []).some(function (g) { return selected.indexOf(g) !== -1; });
+    }
+    // przy wielu ulubionych filmach pytamy o rekomendacje tylko dla części (co partię inna część)
+    function favSample(p) {
+      var f = ctx.favIds, n = f.length;
+      if (n <= 8) return f;
+      var out = [], start = ((p - 1) * 8) % n;
+      for (var i = 0; i < 8; i++) out.push(f[(start + i) % n]);
+      return out;
+    }
     function freshCount() {
       return Object.keys(found).filter(function (id) {
         var e = found[id];
@@ -161,9 +176,16 @@
       }).length;
     }
 
+    function surpriseFresh() {
+      return Object.keys(found).filter(function (id) {
+        var e = found[id];
+        return e.sup && !e.norm && !e.rec && e.m.poster_path && !ctx.exclude.has(Number(id)) && !favSet[id] && Object.keys(e.pv).length;
+      }).length;
+    }
+
     function addRecs(p) {
       var recCount = {}, recMovies = {};
-      return pool(ctx.favIds, 4, function (fid) { return recommendations(fid, p); }).then(function (lists) {
+      return pool(favSample(p), 4, function (fid) { return recommendations(fid, p); }).then(function (lists) {
         lists.forEach(function (list) {
           (list || []).slice(0, 12).forEach(function (m) {
             if (favSet[m.id]) return;
@@ -195,33 +217,67 @@
 
     function round() {
       page++; tried++;
-      return Promise.all(keys.map(function (k) {
-        return discover({ region: ctx.region, ids: ctx.platformIds[k], genres: genres, page: page }).then(function (list) { return { k: k, list: list }; });
-      })).then(function (res) {
+      var calls = [];
+      keys.forEach(function (k) {
+        calls.push(discover({ region: ctx.region, ids: ctx.platformIds[k], genres: genres, page: page })
+          .then(function (list) { return { k: k, list: list, surprise: false }; }));
+        if (doSurprise) {
+          calls.push(discover({ region: ctx.region, ids: ctx.platformIds[k], genres: complement, page: page })
+            .then(function (list) { return { k: k, list: list, surprise: true }; }));
+        }
+      });
+      return Promise.all(calls).then(function (res) {
         lastRoundHadResults = false;
         res.forEach(function (x) {
           if (x.list.length) lastRoundHadResults = true;
-          x.list.forEach(function (m) { entry(m).pv[x.k] = true; });
+          x.list.forEach(function (m) {
+            if (x.surprise) {
+              if (hasSelectedGenre(m)) return;      // zaskoczenie ma być spoza wybranych gatunków
+              var s = entry(m);
+              s.pv[x.k] = true;
+              if (!s.norm) s.sup = true;
+            } else {
+              var n = entry(m);
+              n.pv[x.k] = true; n.norm = true; n.sup = false;
+            }
+          });
         });
         if (page <= 2 && ctx.favIds.length) return addRecs(page);
       }).then(function () {
-        if (tried < 4 && freshCount() < 14 && lastRoundHadResults) return round();
+        // szukamy dalej, dopóki nie ma dość filmów, a przy "Zaskocz mnie" także dość zaskoczeń
+        var needMore = freshCount() < 14 || (doSurprise && surpriseFresh() < 4);
+        if (tried < 4 && lastRoundHadResults && needMore) return round();
       });
     }
 
     return round().then(function () {
-      var cards = Object.keys(found).map(function (id) { return found[id]; }).filter(function (e) {
+      var normals = [], surprises = [];
+      Object.keys(found).map(function (id) { return found[id]; }).filter(function (e) {
         return e.m.poster_path && !ctx.exclude.has(e.m.id) && !favSet[e.m.id] && Object.keys(e.pv).length;
-      }).map(function (e) {
+      }).forEach(function (e) {
+        var isSurprise = e.sup && !e.norm && !e.rec;
         var score = 0;
-        (e.m.genre_ids || []).forEach(function (g) { score += ctx.genreWeights[g] || 0; });
-        score += e.rec ? 6 + 2 * e.rec : 0;
+        if (!isSurprise) {
+          (e.m.genre_ids || []).forEach(function (g) { score += ctx.genreWeights[g] || 0; });
+          score += e.rec ? 6 + 2 * e.rec : 0;
+        }
         score += Math.min(3, (e.m.popularity || 0) / 100) + (e.m.vote_average || 0) / 5;
         var c = slimCard(e.m, Object.keys(e.pv));
         c.score = score;
-        return c;
+        if (isSurprise) { c.s = true; surprises.push(c); } else normals.push(c);
       });
-      cards.sort(function (a, b) { return b.score - a.score; });
+      function byScore(a, b) { return b.score - a.score; }
+      normals.sort(byScore); surprises.sort(byScore);
+
+      // co czwarta karta to zaskoczenie (jeśli jest z czego wybrać)
+      var cards = [], ni = 0, si = 0, i = 0;
+      while (ni < normals.length || si < surprises.length) {
+        var wantSurprise = (i + 1) % 4 === 0;
+        if (wantSurprise && si < surprises.length) cards.push(surprises[si++]);
+        else if (ni < normals.length) cards.push(normals[ni++]);
+        else cards.push(surprises[si++]);
+        i++;
+      }
       cards.forEach(function (c) { delete c.score; });
       return { cards: cards, page: page, exhausted: !lastRoundHadResults };
     });

@@ -81,6 +81,10 @@
     while (s.length < 20) s += Math.random().toString(36).slice(2);
     return s.slice(0, 20);
   };
+  // Ocena filmu do pokazania (null, gdy karta jest w starym formacie, w którym pole r było pozycją w talii)
+  App.rating = function (c) {
+    return c && c.k !== undefined && Number(c.r) > 0 ? Number(c.r) : null;
+  };
   App.sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   App.debounce = function (fn, ms) {
     var t = null;

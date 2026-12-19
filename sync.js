@@ -46,13 +46,13 @@
   function profileForServer(p) {
     return {
       name: p.name, region: p.region,
-      platforms: arr(p.platforms), genres: arr(p.genres).map(Number),
+      platforms: arr(p.platforms), genres: arr(p.genres).map(Number), surprise: !!p.surprise,
       favs: arr(p.favs).map(function (f) { return { id: f.id, title: f.title, year: f.year || "", g: arr(f.g) }; })
     };
   }
   function tasteChanged(a, b) {
     if (!a || !b) return true;
-    return a.region !== b.region || !App.sameSet(a.platforms, b.platforms) || !App.sameSet(a.genres, b.genres) ||
+    return a.region !== b.region || !!a.surprise !== !!b.surprise || !App.sameSet(a.platforms, b.platforms) || !App.sameSet(a.genres, b.genres) ||
       !App.sameSet(arr(a.favs).map(function (f) { return f.id; }), arr(b.favs).map(function (f) { return f.id; }));
   }
   function me() { return App.profile && App.profile.uid; }
@@ -234,23 +234,19 @@
     var partnerUid = uids.filter(function (u) { return u !== uid; })[0] || null;
     var list = uids.map(function (u) { return members[u]; });
 
-    // platformy: część wspólna; gdy brak wspólnych, suma obu list
-    var sets = list.map(function (m) { return arr(m.platforms); });
-    var keys, noCommon = false;
-    if (sets.length < 2) keys = sets[0] || [];
-    else {
-      keys = sets[0].filter(function (k) { return sets[1].indexOf(k) !== -1; });
-      if (!keys.length) {
-        keys = sets[0].concat(sets[1].filter(function (k) { return sets[0].indexOf(k) === -1; }));
-        noCommon = true;
-      }
-    }
-    keys = App.PLATFORMS.map(function (p) { return p.key; }).filter(function (k) { return keys.indexOf(k) !== -1; });
+    // platformy: SUMA list obojga (jedno ma Netflix, drugie Prime, to szukamy w obu)
+    var all = {};
+    list.forEach(function (m) { arr(m.platforms).forEach(function (k) { all[k] = true; }); });
+    var keys = App.PLATFORMS.map(function (p) { return p.key; }).filter(function (k) { return all[k]; });
 
     var host = members[meta.hostUid] || list[0];
-    var genreWeights = {}, favIds = [];
+    var genreWeights = {}, favIds = [], selectedGenres = [], surprise = false;
     list.forEach(function (m) {
-      arr(m.genres).forEach(function (g) { genreWeights[g] = (genreWeights[g] || 0) + 3; });
+      if (m.surprise) surprise = true;
+      arr(m.genres).forEach(function (g) {
+        genreWeights[g] = (genreWeights[g] || 0) + 3;
+        if (selectedGenres.indexOf(Number(g)) === -1) selectedGenres.push(Number(g));
+      });
       arr(m.favs).forEach(function (f) {
         favIds.push(f.id);
         arr(f.g).forEach(function (g) { genreWeights[g] = (genreWeights[g] || 0) + 1; });
@@ -267,9 +263,10 @@
     var epoch = meta.filterEpoch;
     var visible = Object.keys(R.deck).filter(function (id) {
       var c = R.deck[id];
-      return c && c.e === epoch && mine[id] === undefined;
+      // k = pozycja w talii (karty ze starego formatu, bez k, pomijamy i generujemy od nowa)
+      return c && c.e === epoch && c.k !== undefined && mine[id] === undefined;
     }).map(function (id) { var c = R.deck[id]; c.id = Number(id); return c; })
-      .sort(function (a, b) { return a.r - b.r; });
+      .sort(function (a, b) { return a.k - b.k; });
 
     var matches = Object.keys(mine).filter(function (id) {
       return mine[id] === 1 && theirs[id] === 1 && R.deck[id];
@@ -277,8 +274,8 @@
 
     return {
       meta: meta, me: members[uid], partner: partnerUid ? members[partnerUid] : null,
-      partnerUid: partnerUid, region: (host && host.region) || "PL", platformKeys: keys, noCommon: noCommon,
-      genreWeights: genreWeights, favIds: favIds, visible: visible, matches: matches, mine: mine, theirs: theirs
+      partnerUid: partnerUid, region: (host && host.region) || "PL", platformKeys: keys,
+      genreWeights: genreWeights, selectedGenres: selectedGenres, surprise: surprise, favIds: favIds, visible: visible, matches: matches, mine: mine, theirs: theirs
     };
   };
 
@@ -334,7 +331,9 @@
         if (!meta) return null;
         var swipes = (R.state && R.state.swipes) || {};
         var ids = {};
-        Object.keys(R.deck).forEach(function (id) { if (R.deck[id] && R.deck[id].e === meta.filterEpoch) ids[id] = true; });
+        Object.keys(R.deck).forEach(function (id) {
+          if (R.deck[id] && R.deck[id].e === meta.filterEpoch && R.deck[id].k !== undefined) ids[id] = true;
+        });
         var uids = Object.keys(R.state.members);
         if (uids.length === 2) {
           Object.keys(swipes[uids[0]] || {}).forEach(function (id) { if ((swipes[uids[1]] || {})[id] !== undefined) ids[id] = true; });
@@ -347,13 +346,15 @@
           if (!Object.keys(platformIds).length) return { cards: [], page: meta.page || 0, exhausted: true };
           return App.tmdb.buildBatch({
             region: d.region, platformIds: platformIds, genreWeights: d.genreWeights,
+            selectedGenres: d.selectedGenres, surprise: d.surprise,
             favIds: d.favIds, exclude: exclude, page: meta.page || 0
           });
         }).then(function (res) {
           var base = (meta.page || 0) * 1000;
           var patch = {};
           res.cards.forEach(function (c, i) {
-            patch[c.id] = { r: base + i, e: meta.filterEpoch, t: c.t, y: c.y, p: c.p, o: c.o, g: c.g, v: c.v };
+            // k = pozycja w talii, r = ocena filmu (to były dwa różne pola pod jedną nazwą, stąd błąd z gwiazdkami)
+            patch[c.id] = { k: base + i, r: c.r, s: c.s ? 1 : 0, e: meta.filterEpoch, t: c.t, y: c.y, p: c.p, o: c.o, g: c.g, v: c.v };
           });
           var wrote = Object.keys(patch).length ? fb("PATCH", "decks/" + code, patch) : Promise.resolve();
           return wrote.then(function () {

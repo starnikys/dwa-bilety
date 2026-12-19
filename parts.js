@@ -102,17 +102,20 @@
     return { el: el, reload: load };
   };
 
-  // ---------- Gatunki (dokładnie 3) ----------
+  // ---------- Gatunki (minimum 3, bez górnego limitu) i opcja "Zaskocz mnie" ----------
   App.parts.genres = function (draft) {
     var wrap = h("div", { class: "chips" });
     var counter = h("p", { class: "small muted" });
+    var surprise = h("button", {
+      type: "button", class: "chip surprise", "aria-pressed": draft.surprise ? "true" : "false",
+      onclick: function () { draft.surprise = !draft.surprise; render(); }
+    }, "Zaskocz mnie");
     function render() {
       App.clear(wrap);
       App.GENRES.forEach(function (g) {
         var on = draft.genres.indexOf(g[0]) !== -1;
-        var full = draft.genres.length >= 3 && !on;
         wrap.appendChild(h("button", {
-          type: "button", class: "chip", "aria-pressed": on ? "true" : "false", disabled: full,
+          type: "button", class: "chip", "aria-pressed": on ? "true" : "false",
           onclick: function () {
             var i = draft.genres.indexOf(g[0]);
             if (i === -1) draft.genres.push(g[0]); else draft.genres.splice(i, 1);
@@ -120,13 +123,20 @@
           }
         }, g[1]));
       });
-      counter.textContent = "Wybrano " + draft.genres.length + " z 3";
+      var n = draft.genres.length;
+      counter.textContent = n < 3 ? "Wybrano " + n + ", potrzeba co najmniej 3" : "Wybrano " + n + ". Możesz dodać więcej.";
+      surprise.setAttribute("aria-pressed", draft.surprise ? "true" : "false");
     }
     render();
-    return h("div", { class: "stack" }, h("p", { class: "muted" }, "Wybierz trzy gatunki, które lubisz najbardziej."), wrap, counter);
+    return h("div", { class: "stack" },
+      h("p", { class: "muted" }, "Wybierz co najmniej trzy gatunki, które lubisz. Im więcej, tym większy wybór."),
+      wrap, counter,
+      h("div", { class: "surprise-box" }, surprise,
+        h("p", { class: "small muted" }, "Co czwarta propozycja będzie filmem spoza wybranych gatunków. Oznaczymy ją plakietką „Zaskoczenie”.")));
   };
 
-  // ---------- Ulubione filmy (dokładnie 3) ----------
+  // ---------- Ulubione filmy (minimum 3, do 20) ----------
+  var MAX_FAVS = 20;
   App.parts.favorites = function (draft) {
     var input = h("input", { type: "search", id: "f-search", placeholder: "Wpisz tytuł filmu…", autocomplete: "off", "aria-label": "Szukaj filmu" });
     var results = h("div", { class: "results" });
@@ -145,10 +155,12 @@
             onclick: function () { draft.favs.splice(i, 1); renderPicked(); }
           }, "×")));
       });
-      var left = 3 - draft.favs.length;
-      input.disabled = left <= 0;
-      input.placeholder = left <= 0 ? "Masz już trzy filmy" : "Wpisz tytuł filmu…";
-      msg.textContent = left > 0 ? "Wybrano " + draft.favs.length + " z 3" : "Wybrano 3 z 3. Usuń któryś, żeby zmienić.";
+      var n = draft.favs.length;
+      input.disabled = n >= MAX_FAVS;
+      input.placeholder = n >= MAX_FAVS ? "Masz już " + MAX_FAVS + " filmów" : "Wpisz tytuł filmu…";
+      msg.textContent = n < 3 ? "Wybrano " + n + ", potrzeba co najmniej 3"
+        : n >= MAX_FAVS ? "Wybrano " + n + ", to maksimum. Usuń któryś, żeby dodać inny."
+        : "Wybrano " + n + ". Możesz dodać więcej (do " + MAX_FAVS + ").";
     }
 
     var run = App.debounce(function () {
@@ -166,7 +178,7 @@
           results.appendChild(h("button", {
             type: "button", class: "result", disabled: already,
             onclick: function () {
-              if (draft.favs.length >= 3 || already) return;
+              if (draft.favs.length >= MAX_FAVS || already) return;
               draft.favs.push(m);
               input.value = ""; App.clear(results); renderPicked();
             }
@@ -184,7 +196,7 @@
 
     renderPicked();
     return h("div", { class: "stack" },
-      h("p", { class: "muted" }, "Podaj trzy filmy, które uwielbiasz. Na ich podstawie dobierzemy propozycje."),
+      h("p", { class: "muted" }, "Podaj co najmniej trzy filmy, które uwielbiasz. Im więcej, tym lepiej dobierzemy propozycje."),
       input, results, picked, msg);
   };
 
@@ -192,8 +204,8 @@
   App.validateProfile = function (d) {
     if (!d.name || d.name.length < 1) return "Wpisz swoje imię.";
     if (!d.platforms.length) return "Zaznacz co najmniej jedną platformę.";
-    if (d.genres.length !== 3) return "Wybierz dokładnie trzy gatunki.";
-    if (d.favs.length !== 3) return "Wybierz dokładnie trzy ulubione filmy.";
+    if (d.genres.length < 3) return "Wybierz co najmniej trzy gatunki.";
+    if (d.favs.length < 3) return "Wybierz co najmniej trzy ulubione filmy.";
     return null;
   };
 })();
